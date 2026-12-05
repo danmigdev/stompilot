@@ -862,5 +862,163 @@ class ToggleTests(unittest.TestCase):
                 validate_profile(profile)
 
 
+class ControlTests(unittest.TestCase):
+    """Device-wide CC commands that a profile declares in "controls"."""
+
+    def setUp(self):
+        profile = cc_fixture()
+        profile["controls"] = [
+            {"id": "scene", "label": "Scene", "cc": 20,
+             "options": [{"label": "1", "value": 0}, {"label": "Next", "value": 8}]},
+            {"id": "tap", "label": "Tap tempo", "cc": 23, "value": 127, "warnings": ["One tap a message."]},
+            {"id": "volume", "label": "Volume", "cc": 7, "min": 10, "max": 120},
+        ]
+        self.profiles = {"generic": profile, "tank": tank_fixture()}
+
+    def compile(self, **action):
+        return compile_action({"device_id": "generic", "type": "control", **action}, self.profiles)
+
+    def test_an_option_a_fixed_value_and_a_range_each_send_one_cc(self):
+        scene = self.compile(control_id="scene", value=8)
+        self.assertEqual((scene.hex, scene.summary), ("B0 14 08", "Generic CC: Scene = Next"))
+        self.assertEqual((scene.evidence_status, scene.warnings), ("documented", ()))
+        tap = self.compile(control_id="tap", channel=16)
+        self.assertEqual((tap.hex, tap.summary, tap.warnings), ("BF 17 7F", "Generic CC: Tap tempo", ("One tap a message.",)))
+        volume = self.compile(control_id="volume", value=120)
+        self.assertEqual((volume.hex, volume.summary), ("B0 07 78", "Generic CC: Volume = 120"))
+        self.profiles["generic"]["channel"] = 3
+        self.assertEqual(self.compile(control_id="scene", value=0).hex, "B2 14 00")
+
+    def test_values_outside_the_declaration_and_target_fields_are_rejected(self):
+        for action, reason in (
+                ({"control_id": "scene", "value": 3}, "Scene has no option with value 3"),
+                ({"control_id": "scene"}, "action.value"),
+                ({"control_id": "scene", "value": True}, "action.value"),
+                ({"control_id": "tap", "value": 127}, "does not accept a value"),
+                ({"control_id": "volume", "value": 9}, "action.value: expected an integer from 10 to 120"),
+                ({"control_id": "volume", "value": 121}, "action.value: expected an integer from 10 to 120"),
+                ({"control_id": "volume", "value": "50"}, "action.value"),
+                ({"control_id": "volume", "value": 50, "channel": 17}, "action.channel"),
+                ({"control_id": "volume", "value": 50, "block_id": "delay"}, "does not accept target"),
+                ({"control_id": "missing", "value": 1}, "action.control_id: unknown ID 'missing'"),
+                ({"value": 1}, "action.control_id")):
+            with self.subTest(action=action), self.assertRaisesRegex(ValidationError, reason):
+                self.compile(**action)
+        with self.assertRaisesRegex(ValidationError, "action.control_id: unknown ID 'scene'"):
+            compile_action({"device_id": "tank", "type": "control", "control_id": "scene", "value": 0}, self.profiles)
+
+    def test_a_control_without_evidence_warns_that_it_is_unverified(self):
+        del self.profiles["generic"]["evidence"]
+        result = self.compile(control_id="tap")
+        self.assertEqual(result.evidence_status, "unverified")
+        self.assertIn("not yet been verified", result.warnings[0])
+        self.assertEqual(result.warnings[1], "One tap a message.")
+
+    def test_controls_are_midi_rows_and_are_not_named_when_read(self):
+        select = {"device_id": "generic", "type": "select_preset", "value": 1}
+        self.profiles["generic"]["device_actions"] = [{"id": "select_preset", "label": "Select preset", "presets": ["1A", "1B"]}]
+        scene = {"device_id": "generic", "type": "control", "control_id": "scene", "value": 0}
+        state = compile_state({"actions": [select, scene]}, self.profiles)
+        self.assertEqual([row["hex"] for row in state.midi_rows], ["C0 01", "B0 14 00"])
+        with self.assertRaisesRegex(ValidationError, "cannot mix CC or Program Change with SysEx"):
+            compile_state({"actions": [scene, enabled(True)]}, self.profiles)
+        # Like every CC, another device could use the same number.
+        self.assertEqual(decode_message(bytes.fromhex("B0 14 00"), self.profiles), [])
+
+    def test_control_declarations_are_validated(self):
+        option = {"label": "A", "value": 1}
+        for control, reason in (
+                ({"id": "x", "label": "X"}, r"controls\.x\.cc"),
+                ({"id": "x", "label": "X", "cc": 128}, r"controls\.x\.cc"),
+                ({"id": "x", "cc": 1}, r"controls\.x\.label"),
+                ({"id": "x", "label": "X", "cc": 1, "options": []}, "at least one option"),
+                ({"id": "x", "label": "X", "cc": 1, "options": ["A"]}, "expected a JSON object"),
+                ({"id": "x", "label": "X", "cc": 1, "options": [option, {"label": "A", "value": 2}]}, "must be unique"),
+                ({"id": "x", "label": "X", "cc": 1, "options": [option, {"label": "B", "value": 1}]}, "must be unique"),
+                ({"id": "x", "label": "X", "cc": 1, "options": [{"label": "A", "value": 128}]}, r"options\[0\]\.value"),
+                ({"id": "x", "label": "X", "cc": 1, "value": 128}, r"controls\.x\.value"),
+                ({"id": "x", "label": "X", "cc": 1, "value": 1, "min": 0}, "use options, one fixed value, or a min/max range"),
+                ({"id": "x", "label": "X", "cc": 1, "options": [option], "max": 5}, "use options, one fixed value, or a min/max range"),
+                ({"id": "x", "label": "X", "cc": 1, "min": 5, "max": 4}, r"controls\.x\.max"),
+                ({"id": "x", "label": "X", "cc": 1, "warnings": [""]}, r"controls\.x\.warnings"),
+                ({"id": "scene", "label": "Scene again", "cc": 1}, "duplicate ID 'scene'")):
+            profile = deepcopy(self.profiles["generic"])
+            profile["controls"].append(control)
+            with self.subTest(control=control), self.assertRaisesRegex(ValidationError, reason):
+                validate_profile(profile)
+        profile = cc_fixture()
+        profile["controls"] = {"scene": {}}
+        with self.assertRaisesRegex(ValidationError, "controls: expected a list"):
+            validate_profile(profile)
+
+
+class HyperRigProfileTests(unittest.TestCase):
+    """The bundled profile sends the default numbers of HyperRig 0.9.0's MIDI reference."""
+
+    def setUp(self):
+        self.profiles = load_profiles(Path(__file__).resolve().parent / "profiles")
+        self.profile = self.profiles["hyperrig_v0_9"]
+
+    def sent(self, **action):
+        return compile_action({"device_id": "hyperrig_v0_9", **action}, self.profiles).hex
+
+    def control(self, control_id, *values):
+        return [self.sent(type="control", control_id=control_id, value=value) for value in values]
+
+    def test_program_change_0_to_29_selects_presets_1a_to_10c(self):
+        capability = next(item for item in self.profile["device_actions"] if item["id"] == "select_preset")
+        self.assertEqual(capability["presets"], [f"{bank}{slot}" for bank in range(1, 11) for slot in "ABC"])
+        self.assertEqual([self.sent(type="select_preset", value=value) for value in (0, 3, 29)], ["C0 00", "C0 03", "C0 1D"])
+        result = compile_action({"device_id": "hyperrig_v0_9", "type": "select_preset", "value": 29}, self.profiles)
+        self.assertEqual(result.summary, "TANK Mini - HyperRig 0.9: Select preset 10C")
+        with self.assertRaisesRegex(ValidationError, "action.value: expected an integer from 0 to 29"):
+            self.sent(type="select_preset", value=30)
+
+    def test_scene_bypass_tuner_tap_and_volume_use_the_default_controllers(self):
+        scene = next(item for item in self.profile["controls"] if item["id"] == "scene")
+        self.assertEqual({option["label"]: option["value"] for option in scene["options"]},
+                         {**{str(number + 1): number for number in range(8)}, "Next": 8, "Previous": 9})
+        self.assertEqual(self.control("scene", 0, 7, 8, 9), ["B0 14 00", "B0 14 07", "B0 14 08", "B0 14 09"])
+        self.assertEqual(self.control("bypass", 127, 0), ["B0 15 7F", "B0 15 00"])
+        self.assertEqual(self.control("tuner", 127, 0), ["B0 16 7F", "B0 16 00"])
+        self.assertEqual(self.sent(type="control", control_id="tap_tempo"), "B0 17 7F")
+        self.assertEqual(self.control("volume", 0, 127), ["B0 07 00", "B0 07 7F"])
+        self.assertEqual(self.sent(type="control", control_id="scene", value=2, channel=5), "B4 14 02")
+        with self.assertRaisesRegex(ValidationError, "Scene has no option with value 10"):
+            self.control("scene", 10)
+
+    def test_the_amp_and_the_16_places_of_the_chain_switch_on_and_off(self):
+        self.assertEqual({block["id"]: block["enable"] for block in self.profile["blocks"]},
+                         {"amp": {"cc": 24, "on": 127, "off": 0},
+                          **{f"block_{place}": {"cc": 101 + place, "on": 127, "off": 0} for place in range(1, 17)}})
+        self.assertEqual([self.sent(type="enable", block_id="amp", value=value) for value in (True, False)],
+                         ["B0 18 7F", "B0 18 00"])
+        self.assertEqual(self.sent(type="enable", block_id="block_1", value=True), "B0 66 7F")
+        self.assertEqual(self.sent(type="enable", block_id="block_16", value=False), "B0 75 00")
+
+    def test_no_command_is_sysex_or_reported_as_unverified(self):
+        actions = [{"type": "select_preset", "value": 0}, {"type": "control", "control_id": "tap_tempo"}]
+        actions += [{"type": "control", "control_id": control["id"], "value": control["options"][0]["value"]}
+                    for control in self.profile["controls"] if "options" in control]
+        actions += [{"type": "control", "control_id": "volume", "value": 100}]
+        actions += [{"type": "enable", "block_id": block["id"], "value": True} for block in self.profile["blocks"]]
+        for action in actions:
+            result = compile_action({"device_id": "hyperrig_v0_9", **action}, self.profiles)
+            with self.subTest(action=action):
+                self.assertEqual(result.evidence_status, "documented")
+                self.assertIn(len(result.messages[0]), (2, 3))
+                self.assertFalse(any("not yet been verified" in warning for warning in result.warnings))
+
+    def test_example_project_sends_cc_and_program_change_rows(self):
+        example = Path(__file__).resolve().parent.parent / "examples" / "tank_mini_hyperrig.json"
+        pages = compile_config(load_config(example, self.profiles), self.profiles)["pages"]
+        sent = [{switch: [state["messages_hex"] for state in data["states"]] for switch, data in page["switches"].items()}
+                for page in pages]
+        self.assertEqual(sent, [
+            {"A": [["B0 14 01"], ["B0 14 00"]], "B": [["B0 68 7F"], ["B0 68 00"]],
+             "C": [["B0 17 7F"]], "D": [["B0 16 7F"], ["B0 16 00"]]},
+            {"A": [["C0 00"]], "B": [["C0 01"]], "C": [["C0 02"]], "D": [["B0 14 08"]]}])
+
+
 if __name__ == "__main__":
     unittest.main()

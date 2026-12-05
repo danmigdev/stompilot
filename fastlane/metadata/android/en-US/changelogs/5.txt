@@ -1,0 +1,1 @@
+Add a built-in profile for HyperRig 0.9 on the TANK Mini: choose presets, scenes, bypass, tuner, tap tempo, amp, blocks and volume by name, sent as Program Change and CC. Profiles can declare device-wide CC controls, and a new action starts on the device used last. The HyperRig profile follows its MIDI reference and has not yet been tested on a pedal.

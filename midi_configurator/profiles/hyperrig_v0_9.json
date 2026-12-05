@@ -1,0 +1,335 @@
+{
+  "schema_version": 1,
+  "id": "hyperrig_v0_9",
+  "name": "TANK Mini - HyperRig 0.9",
+  "protocol": "midi_cc",
+  "firmware": "HyperRig 0.9.0",
+  "channel": 1,
+  "evidence": {
+    "status": "documented",
+    "note": "Numbers from the HyperRig 0.9.0 MIDI reference. Not yet sent from Stompilot or a Chocolate Plus to a pedal running HyperRig."
+  },
+  "notes": [
+    "HyperRig is a firmware for the TANK-MINI. It takes Program Change and Control Change, which the Chocolate Plus stores as MIDI rows, and ignores SysEx: the stock TANK Mini profile does not work with it.",
+    "Turn MIDI on in the HyperRig editor's MIDI settings and choose Save to pedal; the pedal's USB MIDI port is off until then.",
+    "These are HyperRig's default numbers. Each controller can be changed or set to none in the HyperRig editor: if yours differ, export this profile, edit the numbers and import it with a new ID and name.",
+    "HyperRig takes every channel by default. If its In channel is set to one channel, use that channel in each action.",
+    "Blocks are addressed by their place in the preset's chain, 1 to 16, so the effect that a block action switches depends on the preset.",
+    "On and Off send 127 and 0; HyperRig reads 64 to 127 as on and 0 to 63 as off.",
+    "Knob controllers and your own messages are set in the HyperRig editor and have no defaults. Send them with a MIDI command, or add them to a variant of this profile.",
+    "The pedal is a USB MIDI device, not a host, so it is wired like the stock TANK Mini: to the Chocolate Plus HOST jack, or to the phone's hub with the Android app."
+  ],
+  "sources": [
+    {
+      "title": "HyperRig MIDI reference",
+      "url": "https://github.com/danmigdev/hyperrig/blob/main/docs/MIDI_REFERENCE.md",
+      "note": "Channels, messages in and out, and their defaults in HyperRig 0.9.0."
+    },
+    {
+      "title": "HyperRig midi-reference.json",
+      "url": "https://github.com/danmigdev/hyperrig/blob/main/docs/midi-reference.json",
+      "note": "The same numbers for a program to read."
+    }
+  ],
+  "device_actions": [
+    {
+      "id": "select_preset",
+      "label": "Select preset",
+      "presets": [
+        "1A",
+        "1B",
+        "1C",
+        "2A",
+        "2B",
+        "2C",
+        "3A",
+        "3B",
+        "3C",
+        "4A",
+        "4B",
+        "4C",
+        "5A",
+        "5B",
+        "5C",
+        "6A",
+        "6B",
+        "6C",
+        "7A",
+        "7B",
+        "7C",
+        "8A",
+        "8B",
+        "8C",
+        "9A",
+        "9B",
+        "9C",
+        "10A",
+        "10B",
+        "10C"
+      ],
+      "evidence": {
+        "status": "documented",
+        "note": "Program Change 0 to 29 selects presets 1A to 10C; 30 to 127 do nothing."
+      },
+      "warnings": [
+        "An empty preset slot does nothing."
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "scene",
+      "label": "Scene",
+      "cc": 20,
+      "options": [
+        {
+          "label": "1",
+          "value": 0
+        },
+        {
+          "label": "2",
+          "value": 1
+        },
+        {
+          "label": "3",
+          "value": 2
+        },
+        {
+          "label": "4",
+          "value": 3
+        },
+        {
+          "label": "5",
+          "value": 4
+        },
+        {
+          "label": "6",
+          "value": 5
+        },
+        {
+          "label": "7",
+          "value": 6
+        },
+        {
+          "label": "8",
+          "value": 7
+        },
+        {
+          "label": "Next",
+          "value": 8
+        },
+        {
+          "label": "Previous",
+          "value": 9
+        }
+      ]
+    },
+    {
+      "id": "bypass",
+      "label": "Bypass",
+      "cc": 21,
+      "options": [
+        {
+          "label": "On",
+          "value": 127
+        },
+        {
+          "label": "Off",
+          "value": 0
+        }
+      ],
+      "warnings": [
+        "Bypass On switches every block off; Bypass Off brings the preset back as it was."
+      ]
+    },
+    {
+      "id": "tuner",
+      "label": "Tuner",
+      "cc": 22,
+      "options": [
+        {
+          "label": "On",
+          "value": 127
+        },
+        {
+          "label": "Off",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "tap_tempo",
+      "label": "Tap tempo",
+      "cc": 23,
+      "value": 127,
+      "warnings": [
+        "Each message is one tap: use a switch with one sequence, so that every press taps."
+      ]
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "cc": 7,
+      "min": 0,
+      "max": 127,
+      "warnings": [
+        "Volume acts before the pedal's volume wheel, as (value / 127) squared: 127 is the wheel's volume and 0 is silence."
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "id": "amp",
+      "label": "Amp",
+      "enable": {
+        "cc": 24,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_1",
+      "label": "Block 1",
+      "enable": {
+        "cc": 102,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_2",
+      "label": "Block 2",
+      "enable": {
+        "cc": 103,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_3",
+      "label": "Block 3",
+      "enable": {
+        "cc": 104,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_4",
+      "label": "Block 4",
+      "enable": {
+        "cc": 105,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_5",
+      "label": "Block 5",
+      "enable": {
+        "cc": 106,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_6",
+      "label": "Block 6",
+      "enable": {
+        "cc": 107,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_7",
+      "label": "Block 7",
+      "enable": {
+        "cc": 108,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_8",
+      "label": "Block 8",
+      "enable": {
+        "cc": 109,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_9",
+      "label": "Block 9",
+      "enable": {
+        "cc": 110,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_10",
+      "label": "Block 10",
+      "enable": {
+        "cc": 111,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_11",
+      "label": "Block 11",
+      "enable": {
+        "cc": 112,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_12",
+      "label": "Block 12",
+      "enable": {
+        "cc": 113,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_13",
+      "label": "Block 13",
+      "enable": {
+        "cc": 114,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_14",
+      "label": "Block 14",
+      "enable": {
+        "cc": 115,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_15",
+      "label": "Block 15",
+      "enable": {
+        "cc": 116,
+        "on": 127,
+        "off": 0
+      }
+    },
+    {
+      "id": "block_16",
+      "label": "Block 16",
+      "enable": {
+        "cc": 117,
+        "on": 127,
+        "off": 0
+      }
+    }
+  ]
+}

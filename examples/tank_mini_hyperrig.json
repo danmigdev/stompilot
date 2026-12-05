@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "name": "HyperRig scenes, block, tap tempo and presets",
+  "controller": {
+    "id": "chocolate_plus",
+    "max_sysex_bytes": 127
+  },
+  "pages": [
+    {
+      "name": "Play",
+      "switches": {
+        "A": {
+          "label": "Scene 2",
+          "mode": "alternating",
+          "states": [
+            {
+              "label": "Scene 2",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "type": "control",
+                  "control_id": "scene",
+                  "value": 1
+                }
+              ]
+            },
+            {
+              "label": "Scene 1",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "type": "control",
+                  "control_id": "scene",
+                  "value": 0
+                }
+              ]
+            }
+          ]
+        },
+        "B": {
+          "label": "Block 3",
+          "mode": "alternating",
+          "states": [
+            {
+              "label": "Block 3 on",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "block_id": "block_3",
+                  "type": "enable",
+                  "value": true
+                }
+              ]
+            },
+            {
+              "label": "Block 3 off",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "block_id": "block_3",
+                  "type": "enable",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        },
+        "C": {
+          "label": "Tap tempo",
+          "mode": "single",
+          "states": [
+            {
+              "label": "Tap",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "type": "control",
+                  "control_id": "tap_tempo"
+                }
+              ]
+            }
+          ]
+        },
+        "D": {
+          "label": "Tuner",
+          "mode": "alternating",
+          "states": [
+            {
+              "label": "Tuner on",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "type": "control",
+                  "control_id": "tuner",
+                  "value": 127
+                }
+              ]
+            },
+            {
+              "label": "Tuner off",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "type": "control",
+                  "control_id": "tuner",
+                  "value": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Presets",
+      "switches": {
+        "A": {
+          "label": "Preset 1A",
+          "mode": "single",
+          "states": [
+            {
+              "label": "Select 1A",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "type": "select_preset",
+                  "value": 0
+                }
+              ]
+            }
+          ]
+        },
+        "B": {
+          "label": "Preset 1B",
+          "mode": "single",
+          "states": [
+            {
+              "label": "Select 1B",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "type": "select_preset",
+                  "value": 1
+                }
+              ]
+            }
+          ]
+        },
+        "C": {
+          "label": "Preset 1C",
+          "mode": "single",
+          "states": [
+            {
+              "label": "Select 1C",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "type": "select_preset",
+                  "value": 2
+                }
+              ]
+            }
+          ]
+        },
+        "D": {
+          "label": "Next scene",
+          "mode": "single",
+          "states": [
+            {
+              "label": "Next scene",
+              "actions": [
+                {
+                  "device_id": "hyperrig_v0_9",
+                  "channel": 1,
+                  "type": "control",
+                  "control_id": "scene",
+                  "value": 8
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -113,7 +113,8 @@ the interface without a profile or code. A generic action stores `type: midi`,
 compiler validates the MIDI frame and uses the existing Chocolate bank limits.
 Program numbers are zero-based (0–127), and Bank Select can be composed from
 CC 0/32 followed by Program Change. The device's manual defines the required
-values, SysEx framing and checksums. Live state queries remain TANK-specific.
+values, SysEx framing and checksums. Live state queries remain specific to the
+stock TANK firmware.
 
 Built-in definitions are JSON files in `midi_configurator/profiles/`, packaged
 inside the executable. Imported definitions are stored in `profiles/` beside
@@ -147,6 +148,20 @@ A block can declare `toggle` with a `cc` and an optional `value` (default 0)
 in any protocol. The **Toggle on / off (CC)** action sends that CC, which the
 device uses to switch the block from its current state. The TANK profile
 declares its stock CCs 0 to 5.
+
+A `tank_v09` or `midi_cc` profile can declare `controls`: Control Change
+commands of the whole device that belong to no block, such as a scene, a tuner
+or a tap tempo. Each control has an `id`, a `label`, a `cc`, and one of three
+forms:
+
+- `options`, a list of `label` and `value` pairs to choose from by name;
+- a fixed `value`, sent as it is;
+- a `min` and `max` range, 0 to 127 unless stated.
+
+The action editor lists each control by its label. A project action stores
+`type: control`, the `control_id`, a MIDI `channel` and, unless the control's
+value is fixed, the chosen `value`. A control can carry `warnings`, shown with
+the MIDI preview, and `evidence`.
 
 Device-wide actions are declared in a profile's `device_actions`.
 `select_preset` works with any protocol: its `presets` list names the presets
@@ -214,6 +229,36 @@ not a fixed list of OFF values. The
 [reload evidence](../research/tank_preset_reload.md) records the experimental
 packet and static V09 normal-mode path.
 
+## HyperRig profile details
+
+`hyperrig_v0_9.json` describes [HyperRig](https://github.com/danmigdev/hyperrig)
+0.9.0 on the TANK-MINI. HyperRig takes Program Change and Control Change and
+ignores SysEx, so the profile uses the `midi_cc` protocol and is data only: no
+encoder was added for it. It holds the default numbers of HyperRig's
+[MIDI reference](https://github.com/danmigdev/hyperrig/blob/main/docs/MIDI_REFERENCE.md):
+
+- `select_preset` lists presets 1A to 10C, Program Change 0 to 29.
+- `controls`: `scene` (CC 20, options 1 to 8 as 0 to 7, Next as 8 and Previous
+  as 9), `bypass` (CC 21) and `tuner` (CC 22) with On as 127 and Off as 0,
+  `tap_tempo` (CC 23, fixed 127), and `volume` (CC 7, 0 to 127).
+- `blocks`: `amp` (CC 24) and `block_1` to `block_16` (CC 102 to 117), each
+  with an `enable` of 127 and 0. They have no models, because a block is
+  addressed by its place in the preset's chain, whatever effect is there.
+
+HyperRig reads 64 to 127 as on and 0 to 63 as off, and takes every channel
+unless its In channel is set to one. Each number can be changed, or set to
+none, in the HyperRig editor; a player who did so exports the profile, edits
+the numbers and imports it with a new ID and name. Knob controllers and the
+player's own messages have no defaults and are not in the profile. Stompilot
+does not read the messages that HyperRig sends out.
+
+`HyperRigProfileTests` in `test_core.py` compares every command of the profile
+with these numbers. None has been sent to a pedal running HyperRig yet.
+
+In the service, the stock TANK profile is listed first whatever the file
+names are, because a new action in a project that uses no profile yet starts
+on the first one.
+
 ## Android app
 
 `android/` is a Gradle project (Gradle 8.11.1, Android Gradle Plugin 8.10.1,
@@ -243,7 +288,9 @@ the app, so the phone runs the same service and interface as the desktop.
 - The live view asks the Python side for `chocolate_page` (offset 23640) and
   `tank_state` (preset, volume, each block's state and model) and matches each
   burst of messages to a switch state by its exact bytes in the open
-  project's compiled output.
+  project's compiled output. `tank_state` reads the stock firmware's memory
+  with SysEx, so it is requested only when the project uses a `tank_v09`
+  profile or no profile at all; a HyperRig pedal would not answer it.
 
 Debug builds are signed with the debug key. `Build Android.cmd` builds arm64
 only; for the x86_64 emulator, run `gradlew assembleDebug -Pabis=x86_64` in
@@ -289,7 +336,7 @@ only; for the x86_64 emulator, run `gradlew assembleDebug -Pabis=x86_64` in
 
 The regression suite checks known SysEx vectors, checksums, offsets and limits,
 profile validation, decoding of every bundled TANK action back to the same
-bytes, the read summary, raw MIDI and native bank roundtrips, configuration
+bytes, every HyperRig command against its reference numbers, the read summary, raw MIDI and native bank roundtrips, configuration
 encoding, simulated USB responses, backups, readback behavior, and desktop
 service state. Svelte type checks and Playwright tests cover editing, raw byte
 preservation, confirmations, zoom, keyboard access, and narrow windows. The

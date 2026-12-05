@@ -30,6 +30,9 @@ PROTOCOL_DECODERS: dict[str, Callable[[bytes, dict], list[dict]]] = {}
 RELOAD_CURRENT_PRESET = "reload_current_preset"
 SELECT_PRESET = "select_preset"
 PRESET_VOLUME = "preset_volume"
+# A device-wide CC that a profile declares in "controls".
+CONTROL = "control"
+UNVERIFIED = "Command has not yet been verified on the device: check the profile and test the values on your firmware."
 # Fields that would point a device-wide action at a block, a preset slot or raw memory.
 TARGET_FIELDS = frozenset({"block_id", "model_id", "param_id", "preset", "preset_id", "preset_index",
                            "preset_number", "index", "address", "offset", "memory_type", "opcode",
@@ -128,6 +131,40 @@ def _validate_device_actions(profile: dict, path: str) -> None:
             raise ValidationError(f"{action_path}: unsupported device action")
 
 
+def _validate_controls(profile: dict, path: str) -> None:
+    """Device-wide CC commands: named values, one fixed value, or a range."""
+    controls = _list(profile.get("controls", []), f"{path}.controls")
+    _unique(controls, f"{path}.controls")
+    for control in controls:
+        control_path = f"{path}.controls.{control['id']}"
+        _text(control.get("label"), f"{control_path}.label")
+        _integer(control.get("cc"), f"{control_path}.cc", 0, 127)
+        _evidence(control.get("evidence"), f"{control_path}.evidence")
+        for index, warning in enumerate(_list(control.get("warnings", []), f"{control_path}.warnings")):
+            _text(warning, f"{control_path}.warnings[{index}]")
+        if ("options" in control) + ("value" in control) + ("min" in control or "max" in control) > 1:
+            raise ValidationError(f"{control_path}: use options, one fixed value, or a min/max range")
+        if "options" in control:
+            options = _list(control["options"], f"{control_path}.options")
+            if not options:
+                raise ValidationError(f"{control_path}.options: add at least one option")
+            labels, values = set(), set()
+            for index, option in enumerate(options):
+                option_path = f"{control_path}.options[{index}]"
+                _object(option, option_path)
+                label = _text(option.get("label"), f"{option_path}.label")
+                value = _integer(option.get("value"), f"{option_path}.value", 0, 127)
+                if label in labels or value in values:
+                    raise ValidationError(f"{control_path}.options: option labels and values must be unique")
+                labels.add(label)
+                values.add(value)
+        elif "value" in control:
+            _integer(control["value"], f"{control_path}.value", 0, 127)
+        else:
+            low = _integer(control.get("min", 0), f"{control_path}.min", 0, 127)
+            _integer(control.get("max", 127), f"{control_path}.max", low, 127)
+
+
 def validate_profile(profile: dict) -> dict:
     """Validate a plugin without modifying it; unknown metadata is retained."""
     _object(profile, "profile")
@@ -147,6 +184,7 @@ def validate_profile(profile: dict) -> dict:
         if validator is not None:
             validator(profile)
         return profile
+    _validate_controls(profile, profile_id)
     blocks = _list(profile.get("blocks"), f"{profile_id}.blocks")
     if not blocks:
         raise ValidationError(f"{profile_id}.blocks: add at least one block")
@@ -411,7 +449,7 @@ def _device_action(action: dict, profile: dict, action_id: str, label: str) -> t
     channel = _integer(action.get("channel", profile.get("channel", 1)), "action.channel", 1, 16)
     warnings = [warning for warning in capability.get("warnings", []) if isinstance(warning, str)]
     if _status(capability) in ("unverified", "unknown", "pending"):
-        warnings.insert(0, "Command has not yet been verified on the device: check the profile and test the values on your firmware.")
+        warnings.insert(0, UNVERIFIED)
     return capability, channel, warnings
 
 
@@ -436,6 +474,35 @@ def _compile_preset_volume(action: dict, profile: dict) -> CompiledAction:
                           f"{profile['name']}: {capability['label']} = {value}", _status(capability), _deduplicate(warnings))
 
 
+def _compile_control(action: dict, profile: dict) -> CompiledAction:
+    """One CC of a control the profile declares: a named option, its fixed value, or a value in its range."""
+    control = _find(profile.get("controls", []), action.get("control_id"), "action.control_id")
+    label = control["label"]
+    extra = sorted(TARGET_FIELDS.intersection(action))
+    if extra:
+        raise ValidationError(f"{label} does not accept target or address fields: {', '.join(extra)}")
+    channel = _integer(action.get("channel", profile.get("channel", 1)), "action.channel", 1, 16)
+    summary = f"{profile['name']}: {label}"
+    if "value" in control:
+        if "value" in action:
+            raise ValidationError(f"action.value: {label} always sends {control['value']} and does not accept a value")
+        value = control["value"]
+    elif "options" in control:
+        value = _integer(action.get("value"), "action.value", 0, 127)
+        option = next((item for item in control["options"] if item["value"] == value), None)
+        if option is None:
+            raise ValidationError(f"action.value: {label} has no option with value {value}")
+        summary += f" = {option['label']}"
+    else:
+        value = _integer(action.get("value"), "action.value", control.get("min", 0), control.get("max", 127))
+        summary += f" = {value}"
+    status = _status(profile, control)
+    warnings = [warning for warning in control.get("warnings", []) if isinstance(warning, str)]
+    if status in ("unverified", "unknown", "pending"):
+        warnings.insert(0, UNVERIFIED)
+    return CompiledAction((bytes([0xB0 + channel - 1, control["cc"], value]),), summary, status, _deduplicate(warnings))
+
+
 def _compile_builtin_action(action: dict, profile: dict) -> CompiledAction:
     action_type = action.get("type")
     if action_type == RELOAD_CURRENT_PRESET:
@@ -444,8 +511,10 @@ def _compile_builtin_action(action: dict, profile: dict) -> CompiledAction:
         return _compile_select_preset(action, profile)
     if action_type == PRESET_VOLUME:
         return _compile_preset_volume(action, profile)
+    if action_type == CONTROL:
+        return _compile_control(action, profile)
     if action_type not in ("enable", "toggle", "model", "parameter"):
-        raise ValidationError("action.type: use enable, toggle, model, parameter or a supported device action")
+        raise ValidationError("action.type: use enable, toggle, model, parameter, control or a supported device action")
     block = _find(profile["blocks"], action.get("block_id"), "action.block_id")
     channel = _integer(action.get("channel", profile.get("channel", 1)), "action.channel", 1, 16)
     tank = profile["protocol"] == "tank_v09"
@@ -508,7 +577,7 @@ def _compile_builtin_action(action: dict, profile: dict) -> CompiledAction:
         evidence_objects = (profile, block, model, parameter)
     status = _status(*evidence_objects)
     if status in ("unverified", "unknown", "pending"):
-        warnings.append("Command has not yet been verified on the device: check the profile and test the values on your firmware.")
+        warnings.append(UNVERIFIED)
     for obj in evidence_objects:
         for warning in obj.get("warnings", []):
             if isinstance(warning, str):

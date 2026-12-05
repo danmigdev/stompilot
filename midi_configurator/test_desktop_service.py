@@ -108,6 +108,14 @@ class DesktopServiceTests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         return result["data"]
 
+    def test_bundled_profiles_list_the_stock_tank_first(self):
+        # The first profile is the default device of a new action in a project that uses none yet.
+        bundled = desktop_service.DesktopService(data_directory=self.directory)
+        self.addCleanup(bundled.close)
+        listed = [profile["id"] for profile in bundled.snapshot()["profiles"]]
+        self.assertEqual(listed[0], "tank_mini_v09")
+        self.assertIn("hyperrig_v0_9", listed)
+
     def error(self, method, payload=None, contains=None):
         result = self.service.request(method, payload)
         self.assertFalse(result["ok"], result)

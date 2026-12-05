@@ -46,6 +46,8 @@ JSON_TYPES = (("JSON files", "*.json"),)
 # implementations differ. Exact stock V13 gets the verified sector writer.
 WRITABLE_FIRMWARE = range(12, 17)
 TEXT_TYPES = (("MIDI message summary", "*.txt"),)
+# Listed first: a new action in a project that uses no profile yet starts on the first one.
+DEFAULT_PROFILE = "tank_mini_v09"
 
 
 def _json_text(value):
@@ -139,7 +141,8 @@ class DesktopService:
         self.transport_factory, self.discovery, self.dialog = transport_factory, discovery, dialog
         self._bundled_directory = resource_dir() / "profiles"
         if profiles is None:
-            self._defaults = load_profiles(self._bundled_directory)
+            bundled = load_profiles(self._bundled_directory)
+            self._defaults = dict(sorted(bundled.items(), key=lambda item: item[0] != DEFAULT_PROFILE))
         elif isinstance(profiles, Mapping):
             self._defaults = deepcopy(dict(profiles))
         else:

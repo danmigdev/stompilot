@@ -5,15 +5,18 @@
   import type {Action, Profile} from './types';
   export let profiles:Profile[];
   export let original:Action|null = null;
+  /** The device a new action starts on: the one the project used last. */
+  export let preferredProfileId = '';
   export let reloadAllowed = true;
   export let saving = false;
   export let saveError = '';
   const dispatch = createEventDispatcher<{save:Action;close:void}>();
-  let profileId = original?.device_id || profiles[0]?.id || '';
+  let profileId = original?.device_id || (profiles.some(p=>p.id===preferredProfileId)?preferredProfileId:profiles[0]?.id) || '';
   let blockId = original?.block_id || profiles.find(p=>p.id===profileId)?.blocks[0]?.id || '';
   let modelId = original?.model_id || profiles.find(p=>p.id===profileId)?.blocks.find(b=>b.id===blockId)?.models[0]?.id || '';
   let parameterId = original?.param_id || '';
-  let kind = original?.type || 'enable';
+  // A control of the profile is the kind "control:<id>"; it is saved as type "control" with its control_id.
+  let kind = original?.type==='control' ? `control:${original.control_id}` : original?.type || 'enable';
   let channel = original?.channel || 1;
   let enabled = original?.value === false ? 'off' : 'on';
   let value = typeof original?.value === 'number' ? original.value : 0;
@@ -41,17 +44,28 @@
   $: supportsVolume = profile?.device_actions?.some(a=>a.id==='preset_volume');
   $: if(kind==='select_preset'&&!(Number.isInteger(value)&&value>=0&&value<presetNames.length))value=0;
   $: if(kind==='preset_volume'&&!(Number.isInteger(value)&&value>=0&&value<=100))value=100;
+  $: controls = profile?.controls || [];
+  $: control = kind.startsWith('control:') ? controls.find(c=>`control:${c.id}`===kind) : undefined;
+  $: controlLow = control?.min ?? 0;
+  $: controlHigh = control?.max ?? 127;
+  $: if(control?.options&&!control.options.some(o=>o.value===value))value=control.options[0].value;
+  $: if(control&&!control.options&&control.value===undefined&&!(Number.isInteger(value)&&value>=controlLow&&value<=controlHigh))value=controlHigh;
   $: canEnable = profile?.protocol === 'tank_v09' || !!block?.enable;
   $: canToggle = !!block?.toggle;
   $: hasToggles = !!profile?.blocks.some(b=>b.toggle);
   $: canModel = profile?.protocol === 'midi_cc' && model?.cc!==undefined;
   $: existingTankModel = original?.type==='model' && profile?.protocol==='tank_v09';
-  $: summary = kind==='midi' ? `${midiLabel.trim()?midiLabel.trim()+' · ':''}${midiSummary}` : kind==='raw_midi' ? (rawIsSysex ? 'Imported SysEx · original bytes retained' : `Imported CC · channel ${rawChannel} · CC ${rawCC} = ${rawValue}`) : kind==='reload_current_preset' ? 'Reload the whole saved preset' : kind==='select_preset' ? `Select preset ${presetNames[value] ?? value} · Program Change ${value}` : kind==='preset_volume' ? `Preset volume = ${value}` : kind==='toggle' ? `${model?.label || block?.label || 'Effect'} · TOGGLE (CC ${block?.toggle?.cc ?? '?'})` : kind==='model'?`Select model · ${model?.label || 'Effect'}`:kind==='parameter' ? `${model?.label || 'Effect'} · ${parameter?.label || 'Parameter'} = ${value}` : `${model?.label || block?.label || 'Effect'} · ${enabled.toUpperCase()}`;
+  $: summary = kind==='midi' ? `${midiLabel.trim()?midiLabel.trim()+' · ':''}${midiSummary}` : kind==='raw_midi' ? (rawIsSysex ? 'Imported SysEx · original bytes retained' : `Imported CC · channel ${rawChannel} · CC ${rawCC} = ${rawValue}`) : kind==='reload_current_preset' ? 'Reload the whole saved preset' : kind==='select_preset' ? `Select preset ${presetNames[value] ?? value} · Program Change ${value}` : kind==='preset_volume' ? `Preset volume = ${value}` : control ? `${control.label}${control.options?` = ${control.options.find(o=>o.value===value)?.label ?? value}`:control.value===undefined?` = ${value}`:''} · CC ${control.cc}` : kind==='toggle' ? `${model?.label || block?.label || 'Effect'} · TOGGLE (CC ${block?.toggle?.cc ?? '?'})` : kind==='model'?`Select model · ${model?.label || 'Effect'}`:kind==='parameter' ? `${model?.label || 'Effect'} · ${parameter?.label || 'Parameter'} = ${value}` : `${model?.label || block?.label || 'Effect'} · ${enabled.toUpperCase()}`;
 
   // Device-wide actions have no block, model or address; their fields are removed on save.
   const deviceKinds=['reload_current_preset','select_preset','preset_volume'];
   const targetFields=['block_id','model_id','param_id','preset','preset_id','preset_index','preset_number','index','address','offset','memory_type','opcode','length','data'];
   function selectSource() { localError=''; kind=source==='midi'?'midi':'enable'; if(source==='profile')selectProfile(); }
+  // A control starts on its first option, or at the top of its range.
+  function selectKind() {
+    const selected=profile?.controls?.find(c=>`control:${c.id}`===kind);
+    if(selected&&selected.value===undefined)value=selected.options?selected.options[0].value:selected.max??127;
+  }
   function selectProfile() { blockId=profiles.find(p=>p.id===profileId)?.blocks[0]?.id || ''; selectBlock(); }
   function selectBlock() {
     const selected=profiles.find(p=>p.id===profileId)?.blocks.find(b=>b.id===blockId);
@@ -66,7 +80,7 @@
     if(kind==='toggle'&&!b?.toggle)kind=p?.protocol==='tank_v09'||b?.enable?'enable':'parameter';
     if(kind==='model'&&p?.protocol==='midi_cc'&&selected?.cc===undefined)kind=b?.enable?'enable':'parameter';
     if(kind==='parameter'&&!selected?.parameters.length&&selected?.cc!==undefined)kind='model';
-    if(deviceKinds.includes(kind)&&!p?.device_actions?.some(a=>a.id===kind))kind=b?.enable?'enable':selected?.parameters.length?'parameter':'model';
+    if((deviceKinds.includes(kind)&&!p?.device_actions?.some(a=>a.id===kind))||(kind.startsWith('control:')&&!p?.controls?.some(c=>`control:${c.id}`===kind)))kind=p?.protocol==='tank_v09'||b?.enable?'enable':selected?.parameters.length?'parameter':'model';
   }
   function selectParameter() {
     const selected=profiles.find(p=>p.id===profileId)?.blocks.find(b=>b.id===blockId)?.models.find(m=>m.id===modelId)?.parameters.find(p=>p.id===parameterId);
@@ -106,6 +120,16 @@
         action={...original,device_id:profileId,type:kind,value:Number(value)};
         for(const field of targetFields)delete action[field];
         if(kind==='select_preset')action.channel=Number(channel);else if(original?.channel===undefined)delete action.channel;
+      } else if(kind.startsWith('control:')) {
+        if(!control)throw Error('Choose an action of this device profile.');
+        if(!Number.isInteger(channel)||channel<1||channel>16)throw Error('Use a MIDI channel from 1 to 16.');
+        action={...original,device_id:profileId,type:'control',control_id:control.id,channel:Number(channel)};
+        for(const field of [...targetFields,'value'])delete action[field];
+        if(control.value===undefined) {
+          const valid=control.options?control.options.some(o=>o.value===value):Number.isInteger(value)&&value>=controlLow&&value<=controlHigh;
+          if(!valid)throw Error(control.options?`Choose a value for ${control.label}.`:`Use ${control.label} from ${controlLow} to ${controlHigh}.`);
+          action.value=Number(value);
+        }
       } else {
         if(existingTankModel&&kind==='model'){dispatch('save',structuredClone(original!));return;}
         if(!profile||!block||(kind!=='enable'&&!model))throw Error('Choose a device, block and effect.');
@@ -144,8 +168,8 @@
           {#if midiKind==='pc'}<p class="field-hint">Program numbers are 0–127. If your device labels presets 1–128, subtract 1.</p>{/if}
         {/if}
       {:else}
-        <label>Device profile<select bind:value={profileId} on:change={selectProfile} disabled={existingTankModel}>{#each profiles as p}<option value={p.id}>{p.name}</option>{/each}</select></label>
-        <label>Action<select bind:value={kind} data-testid="action-kind" disabled={existingTankModel}><option value="enable" disabled={!canEnable}>Turn on / off</option>{#if hasToggles}<option value="toggle" disabled={!canToggle}>Toggle on / off (CC)</option>{/if}<option value="parameter" disabled={!parameters.length}>Set parameter</option>{#if canModel||original?.type==='model'}<option value="model" disabled={!canModel&& !existingTankModel}>{existingTankModel?'Existing TANK model command':'Select model (CC)'}</option>{/if}{#if presetNames.length}<option value="select_preset">Select preset</option>{/if}{#if supportsVolume}<option value="preset_volume">Set preset volume</option>{/if}{#if supportsReload}<option value="reload_current_preset" disabled={!reloadAllowed}>Reload current preset · experimental</option>{/if}</select></label>
+        <label>Device profile<select bind:value={profileId} on:change={selectProfile} disabled={existingTankModel} data-testid="action-profile">{#each profiles as p}<option value={p.id}>{p.name}</option>{/each}</select></label>
+        <label>Action<select bind:value={kind} on:change={selectKind} data-testid="action-kind" disabled={existingTankModel}><option value="enable" disabled={!canEnable}>Turn on / off</option>{#if hasToggles}<option value="toggle" disabled={!canToggle}>Toggle on / off (CC)</option>{/if}<option value="parameter" disabled={!parameters.length}>Set parameter</option>{#if canModel||original?.type==='model'}<option value="model" disabled={!canModel&& !existingTankModel}>{existingTankModel?'Existing TANK model command':'Select model (CC)'}</option>{/if}{#if presetNames.length}<option value="select_preset">Select preset</option>{/if}{#if supportsVolume}<option value="preset_volume">Set preset volume</option>{/if}{#each controls as c}<option value={`control:${c.id}`}>{c.label}</option>{/each}{#if supportsReload}<option value="reload_current_preset" disabled={!reloadAllowed}>Reload current preset · experimental</option>{/if}</select></label>
         {#if kind==='reload_current_preset'}
           <div class="notice amber"><Icon name="alert" /><div><strong>Experimental · stock TANK Mini V09</strong><p>Restores the entire saved preset, including every effect’s on/off state, and discards temporary edits. Use this action alone in its state, in normal playing mode. Tested on a TANK over USB; not yet through the Chocolate Plus HOST port.</p></div></div>
         {:else if kind==='select_preset'}
@@ -154,6 +178,14 @@
         {:else if kind==='preset_volume'}
           <label>Volume <span class="muted">0–100</span><div class="range-row"><input type="range" min="0" max="100" step="1" bind:value={value} aria-label="Preset volume slider" /><input type="number" min="0" max="100" step="1" bind:value={value} data-testid="volume-value" /></div></label>
           <p class="field-hint">Sets the volume of the preset playing on the TANK. Selecting or reloading a preset brings back its saved volume; nothing is saved.</p>
+        {:else if control}
+          {#if control.options}
+            <div class="form-grid"><label>{control.label}<select bind:value={value} data-testid="control-option">{#each control.options as o}<option value={o.value}>{o.label}</option>{/each}</select></label><label>MIDI channel<input type="number" min="1" max="16" bind:value={channel} /></label></div>
+          {:else}
+            {#if control.value===undefined}<label>{control.label} <span class="muted">{controlLow}–{controlHigh}</span><div class="range-row"><input type="range" min={controlLow} max={controlHigh} step="1" bind:value={value} aria-label={`${control.label} slider`} /><input type="number" min={controlLow} max={controlHigh} step="1" bind:value={value} data-testid="control-value" /></div></label>{/if}
+            <label>MIDI channel<input type="number" min="1" max="16" bind:value={channel} /></label>
+          {/if}
+          <p class="field-hint" data-testid="control-hint">Sends CC {control.cc} = {control.value ?? value}.</p>
         {:else if existingTankModel}
           <div class="notice amber"><Icon name="info" /><p>This existing TANK model command is preserved exactly. Set effect models on the device before adding on/off or parameter actions. To replace this command, remove it and add a new action.</p></div>
         {:else}

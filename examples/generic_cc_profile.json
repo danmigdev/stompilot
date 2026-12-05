@@ -9,8 +9,16 @@
     "note": "Example profile: replace the CC numbers and ON/OFF values with those documented for your device."
   },
   "notes": [
-    "CC16 and CC17 are editable examples, not universal assignments.",
+    "CC16, CC17 and CC64 are editable examples, not universal assignments.",
     "Save with a new ID and name, then import the JSON through Device profiles."
+  ],
+  "controls": [
+    {
+      "id": "tap_tempo",
+      "label": "Tap tempo",
+      "cc": 64,
+      "value": 127
+    }
   ],
   "blocks": [
     {

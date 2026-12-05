@@ -35,6 +35,11 @@
   $: if (pageIndex >= pages.length) pageIndex = Math.max(0, pages.length - 1);
   $: page = pages[pageIndex];
   $: compiledPage = compiled?.pages[pageIndex];
+  // The state shown here is the stock TANK's memory, read with SysEx. A project made only for
+  // devices that take CC, such as HyperRig, has nothing to read: they do not answer it.
+  $: stockProfiles = new Set((snapshot?.profiles ?? []).filter(p => p.protocol === 'tank_v09').map(p => p.id));
+  $: usedDevices = pages.flatMap(p => Object.values(p.switches).flatMap(s => s.states.flatMap(state => state.actions))).flatMap(a => a.device_id ? [a.device_id] : []);
+  $: readsTank = !usedDevices.length || usedDevices.some(id => stockProfiles.has(id));
 
   function profileOf(action: Action): Profile | undefined {
     return snapshot?.profiles.find(p => p.id === action.device_id);
@@ -56,6 +61,7 @@
     const result: Chip[] = [];
     for (const action of actions) {
       const profile = profileOf(action);
+      if (profile?.protocol !== 'tank_v09') continue;
       if (action.block_id) {
         const block = tank?.blocks.find(b => b.id === action.block_id);
         const label = profile?.blocks.find(b => b.id === action.block_id)?.label ?? action.block_id;
@@ -116,6 +122,11 @@
   }
 
   async function refreshTank() {
+    if (!readsTank) {
+      tank = null;
+      tankError = '';
+      return;
+    }
     const result = await hostRequest<TankState>('tank_state');
     if (result.ok) {
       tank = result.data;

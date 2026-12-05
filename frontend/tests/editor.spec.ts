@@ -7,6 +7,8 @@ import type {Project,Snapshot} from '../src/types';
 
 const repository=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const tankProfile=JSON.parse(readFileSync(resolve(repository,'midi_configurator/profiles/tank_mini_v09.json'),'utf8'));
+const hyperrigProfile=JSON.parse(readFileSync(resolve(repository,'midi_configurator/profiles/hyperrig_v0_9.json'),'utf8'));
+const hyperrigExample=JSON.parse(readFileSync(resolve(repository,'examples/tank_mini_hyperrig.json'),'utf8'));
 const example=JSON.parse(readFileSync(resolve(repository,'examples/tank_mini_boost_reload.json'),'utf8'));
 const liveBoost=JSON.parse(readFileSync(resolve(repository,'examples/tank_mini_live_boost.json'),'utf8'));
 const tankState={name:'TANK MINI_009',preset:'7A',volume:83,blocks:[{id:'fx',label:'FX',on:false,model:'Boost'},{id:'mod',label:'MOD',on:false,model:'Tremolo'},{id:'dly',label:'DLY',on:true,model:'Dual'},{id:'rev',label:'REV',on:true,model:'Hall'}]};
@@ -120,6 +122,51 @@ test('a toggle is a CC row that switches the effect from its current state',asyn
   const action=state.get().project!.pages[0].switches.A.states[0].actions[0];
   expect(action).toMatchObject({device_id:'tank_mini_v09',type:'toggle',block_id:'mod',channel:1});expect(action.value).toBeUndefined();
   await expect(page.getByTestId('action-0')).toContainText('TOGGLE');await expect(page.getByTestId('hex-preview')).toContainText('B0 02 00');
+});
+test('HyperRig commands are chosen by name and sent as CC rows',async({page})=>{
+  const state=await fixture(page,emptyProject(),[tankProfile,hyperrigProfile]);
+  const actions=()=>state.get().project!.pages[0].switches.A.states[0].actions;
+  const save=async()=>{await page.getByTestId('action-save').click();await expect(page.getByTestId('action-editor')).toHaveCount(0);};
+  // A project that uses no profile yet starts on the first one; HyperRig is chosen once.
+  await page.getByTestId('add-action').click();await expect(page.getByTestId('action-profile')).toHaveValue('tank_mini_v09');
+  await page.getByTestId('action-profile').selectOption('hyperrig_v0_9');await page.getByTestId('action-kind').selectOption('control:scene');
+  await page.getByTestId('control-option').selectOption({label:'3'});await expect(page.getByTestId('control-hint')).toHaveText('Sends CC 20 = 2.');await expect(page.getByText('Scene = 3 · CC 20')).toBeVisible();await save();
+  expect(actions()[0]).toEqual({device_id:'hyperrig_v0_9',type:'control',control_id:'scene',channel:1,value:2});
+  await expect(page.getByTestId('action-0')).toContainText('Scene');await expect(page.getByTestId('hex-preview')).toContainText('B0 14 02');
+  // The next action starts on the device used last.
+  await page.getByTestId('add-action').click();await expect(page.getByTestId('action-profile')).toHaveValue('hyperrig_v0_9');
+  await page.getByTestId('action-block').selectOption('block_3');await page.getByTestId('effect-off').click();await save();
+  expect(actions()[1]).toEqual({device_id:'hyperrig_v0_9',block_id:'block_3',channel:1,type:'enable',value:false});
+  await page.getByTestId('add-action').click();await page.getByTestId('action-kind').selectOption('control:tap_tempo');await expect(page.getByTestId('control-hint')).toHaveText('Sends CC 23 = 127.');await save();
+  expect(actions()[2]).toEqual({device_id:'hyperrig_v0_9',type:'control',control_id:'tap_tempo',channel:1});
+  await page.getByTestId('add-action').click();await page.getByTestId('action-kind').selectOption('control:volume');await expect(page.getByTestId('control-value')).toHaveValue('127');await page.getByTestId('control-value').fill('100');await save();
+  expect(actions()[3]).toEqual({device_id:'hyperrig_v0_9',type:'control',control_id:'volume',channel:1,value:100});
+  await page.getByTestId('add-action').click();await page.getByTestId('action-kind').selectOption('control:bypass');await save();
+  expect(actions()[4]).toEqual({device_id:'hyperrig_v0_9',type:'control',control_id:'bypass',channel:1,value:127});await expect(page.getByTestId('action-4')).toContainText('ON');
+  expect(state.get().compiled!.pages[0].switches.A.states[0].messages_hex).toEqual(['B0 14 02','B0 68 00','B0 17 7F','B0 07 64','B0 15 7F']);
+  await page.getByRole('button',{name:/MIDI rows/}).click();await expect(page.locator('.preview-panel table tbody tr')).toHaveCount(5);
+  // Editing shows the saved control and value, and changes only the value.
+  await page.getByTestId('action-edit-0').click();await expect(page.getByTestId('action-kind')).toHaveValue('control:scene');await expect(page.getByTestId('control-option')).toHaveValue('2');
+  await page.getByTestId('control-option').selectOption({label:'Next'});await save();
+  expect(actions()[0]).toEqual({device_id:'hyperrig_v0_9',type:'control',control_id:'scene',channel:1,value:8});
+  await page.getByTestId('nav-profiles').click();await page.getByTestId('profile-hyperrig_v0_9').click();
+  await expect(page.getByTestId('profile-detail')).toContainText('On / off · CC 102');await expect(page.getByTestId('profile-controls')).toContainText('5 controls');
+});
+test('the live view does not read the stock TANK memory for a HyperRig project',async({page})=>{
+  await page.setViewportSize({width:412,height:915});
+  const state=await fixture(page,structuredClone(hyperrigExample),[tankProfile,hyperrigProfile],false,true);
+  await page.getByTestId('nav-live').click();
+  await expect(page.getByText('Live · FootCtrlPlus (3) → USB-Midi (4)')).toBeVisible();
+  const switchA=page.getByTestId('live-switch-A');
+  await expect(switchA).toContainText('Scene = 2');await expect(page.getByTestId('live-switch-B')).toContainText('Block 3: ON');
+  // Switch A's second state, as the Chocolate Plus sends it.
+  const sceneOne=state.get().compiled!.pages[0].switches.A.states[1].messages_hex;
+  await page.evaluate(hexes=>{for(const hex of hexes)window.dispatchEvent(new CustomEvent('stompilot-live-message',{detail:{hex,forwarded:true,time:Date.now()}}));},sceneOne);
+  await expect(switchA).toHaveClass(/pressed/);await expect(switchA.locator('.live-state.active')).toContainText('Scene = 1');
+  // Longer than the read that follows a press of a stock TANK project.
+  await page.waitForTimeout(600);
+  expect(state.calls).toContain('chocolate_page');expect(state.calls).not.toContain('tank_state');
+  await expect(page.locator('.live-chip')).toHaveCount(0);await expect(page.locator('.live-warning')).toHaveCount(0);
 });
 test('the Android live view fills the screen, follows each press and closes with X',async({page})=>{
   await page.setViewportSize({width:412,height:915});

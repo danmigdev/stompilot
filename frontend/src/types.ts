@@ -1,8 +1,10 @@
 export type Parameter = { id: string; label: string; min?: number; max?: number; step?: number; default?: number; unit?: string; display_range?: {min:number;max:number;note?:string} };
 export type Model = { id: string; label: string; parameters: Parameter[];cc?:number;wire_value?:number };
-export type Block = { id: string; label: string; models: Model[]; enable?: object; toggle?: {cc:number;value?:number} };
-export type Profile = { id: string; name: string; protocol: string; firmware?: string; channel?: number; blocks: Block[]; evidence?: string | {status:string;note?:string}; notes?: string[]; sources?: {title?:string;url?:string;note?:string}[]; device_actions?: {id:string;label:string;experimental?:boolean;warnings?:string[];presets?:string[]}[] };
-export type Action = {type:string;device_id?:string;block_id?:string;model_id?:string;param_id?:string;channel?:number;value?:number|boolean;message_hex?:string;label?:string;[key:string]:unknown};
+export type Block = { id: string; label: string; models: Model[]; enable?: {cc:number;on?:number;off?:number}; toggle?: {cc:number;value?:number} };
+/** A device-wide CC: named options, one fixed value, or a min/max range. */
+export type Control = { id: string; label: string; cc: number; options?: {label:string;value:number}[]; value?: number; min?: number; max?: number };
+export type Profile = { id: string; name: string; protocol: string; firmware?: string; channel?: number; blocks: Block[]; controls?: Control[]; evidence?: string | {status:string;note?:string}; notes?: string[]; sources?: {title?:string;url?:string;note?:string}[]; device_actions?: {id:string;label:string;experimental?:boolean;warnings?:string[];presets?:string[]}[] };
+export type Action = {type:string;device_id?:string;block_id?:string;model_id?:string;param_id?:string;control_id?:string;channel?:number;value?:number|boolean;message_hex?:string;label?:string;[key:string]:unknown};
 export type State = {label:string;actions:Action[];native_bank?:unknown;[key:string]:unknown};
 export type Switch = {label:string;mode:'single'|'alternating';states:State[];[key:string]:unknown};
 export type Page = {name:string;switches:Record<string,Switch>;[key:string]:unknown};

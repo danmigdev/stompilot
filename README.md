@@ -1,7 +1,8 @@
 # Stompilot
 
 A visual MIDI configurator for Chocolate Plus on Android and Windows. Use the
-built-in TANK Mini profile or enter CC, Program Change and SysEx commands for
+built-in TANK Mini profiles, for its stock firmware and for HyperRig, or enter
+CC, Program Change and SysEx commands for
 other MIDI devices without writing code or installing a profile. Create switch
 assignments, edit a local copy of the controller configuration, and apply it
 over USB when ready. The app works offline without an account or tracking.
@@ -98,6 +99,42 @@ exactly. Reload through the Chocolate Plus's HOST port is still unverified.
 Tuner or other special modes may defer it until normal mode resumes. It does
 not save or overwrite a preset. See the [reload protocol evidence](research/tank_preset_reload.md).
 
+## Use case: HyperRig on the TANK Mini
+
+[HyperRig](https://github.com/danmigdev/hyperrig) is a firmware for the
+TANK-MINI. It takes Program Change and Control Change and ignores SysEx, so the
+stock profile's commands do not reach it. Choose **TANK Mini - HyperRig 0.9**
+as the device profile of an action to pick its commands by name:
+
+| Action | Sends |
+| --- | --- |
+| Select preset: 1A to 10C | Program Change 0 to 29 |
+| Scene: 1 to 8, Next, Previous | CC 20 = 0 to 7, 8, 9 |
+| Bypass: On, Off | CC 21 = 127, 0 |
+| Tuner: On, Off | CC 22 = 127, 0 |
+| Tap tempo | CC 23 = 127 |
+| Turn on / off: Amp | CC 24 = 127, 0 |
+| Turn on / off: Block 1 to Block 16 | CC 102 to 117 = 127, 0 |
+| Volume: 0 to 127 | CC 7 |
+
+These are the default numbers of HyperRig 0.9.0, from its
+[MIDI reference](https://github.com/danmigdev/hyperrig/blob/main/docs/MIDI_REFERENCE.md).
+Turn MIDI on in the HyperRig editor's MIDI settings and choose **Save to
+pedal**; the pedal's USB MIDI port is off until then. If you changed a number
+there, export the profile from **Device profiles**, edit it and import it with
+a new ID and name. A block is addressed by its place in the preset's chain, so
+the effect it switches depends on the preset. Knob controllers and your own
+messages have no defaults: add them as MIDI commands.
+
+Open [tank_mini_hyperrig.json](examples/tank_mini_hyperrig.json) for an
+example. Its first page alternates Scene 2 and Scene 1 on switch A and Block 3
+on and off on B, taps the tempo on C, and turns the tuner on and off on D. Its
+second page selects presets 1A, 1B and 1C and the next scene. Every command is
+a CC or Program Change row.
+
+The profile follows the reference. It has not yet been sent to a pedal running
+HyperRig from Stompilot or from a Chocolate Plus.
+
 ## Edit switches and actions
 
 Choose **Add action → Command source → MIDI command** to control a device
@@ -115,7 +152,8 @@ Commands are stored in the project and shown in the MIDI preview. Each bank
 supports up to 16 CC/Program Change rows, or a total of 127 SysEx bytes;
 CC/Program Change and SysEx cannot share a bank. Compatibility depends on the
 target device's MIDI commands, connection and the Chocolate's forwarding
-capabilities. Automatic Live status reading remains specific to TANK Mini.
+capabilities. Automatic Live status reading remains specific to the stock TANK
+Mini firmware.
 
 Select a page and switch A-D, then choose **One sequence** or **Alternate two
 states**. Each state has its own ordered action list of effect actions and
@@ -132,6 +170,13 @@ device-wide actions:
 - **Set preset volume** (TANK) sets the volume of the preset that is playing,
   from 0 to 100. Selecting or reloading a preset brings back its saved volume.
 - **Reload current preset** (TANK, experimental) restores the saved preset.
+- A profile's own controls, such as **Scene**, **Bypass**, **Tuner**, **Tap
+  tempo** and **Volume** for HyperRig, each send one Control Change: an option
+  chosen by name, a fixed value, or a value in a range.
+
+A new action starts on the device profile that the state, or else the project,
+used last. In a project that uses no profile yet it starts on the first one,
+the stock TANK Mini.
 
 The effect chosen in an action must already be selected in the TANK preset;
 selecting it in Stompilot does not change the hardware's effect model.
@@ -234,7 +279,8 @@ USB bridge. Screenshots do not demonstrate a physical write.
 **Device profiles** browses profile information, notes, and sources, and imports
 or exports JSON definitions. It is not a visual profile-definition editor.
 Export a profile, edit the definition in a text editor, then import it with a
-new ID and name. TANK Mini stock V09 is the only bundled device profile.
+new ID and name. Two device profiles are bundled, both for the TANK Mini: its
+stock V09 firmware and HyperRig 0.9.
 
 ![Device profiles page with TANK Mini information and JSON import/export](docs/screenshots/device-profiles.png)
 
@@ -304,6 +350,10 @@ a human-readable summary, not a native MidiSuite import file.
   AMP, CAB, REV, and the other delays were checked by readback only. Sending
   through the HOST port is not yet tested. Parameter display-unit conversions
   are not assumed.
+- The HyperRig profile holds the default numbers of HyperRig 0.9.0's MIDI
+  reference, and the offline tests compare each of its commands with them. No
+  command has been sent to a pedal running HyperRig yet, by USB, through the
+  HOST port, or from the Android app.
 
 More technical context is in [development and usage notes](docs/usage.md) and the
 [Chocolate protocol notes](research/chocolate_protocol.md).
@@ -363,6 +413,10 @@ presses. The X at the top right, or the phone's back button, stops forwarding
 and returns to the editor. While the live view is open the screen stays on and
 forwarding continues with the screen off.
 
+The effect states are read from the stock firmware's memory. For a project
+made only with HyperRig or other CC profiles, the squares show what each state
+sends and which one was pressed, without the pedal's state.
+
 To use the desktop instead, move the hub's cable from the phone to the PC; a
 USB device has one host at a time.
 
@@ -421,8 +475,8 @@ The release contains `Stompilot.apk`, `Stompilot.exe`, `tank_mini_live_boost.jso
 After committing and pushing the changes to release:
 
 ```powershell
-git tag -a v0.4.3 -m "Stompilot v0.4.3"
-git push origin v0.4.3
+git tag -a v0.5.0 -m "Stompilot v0.5.0"
+git push origin v0.5.0
 ```
 
 Use a new `vMAJOR.MINOR.PATCH` tag for each release. A suffix such as
